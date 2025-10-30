@@ -71,7 +71,7 @@ requests==2.30.0 ; python_version >= "3.8" and python_full_version != "3.9.7" an
 rich==13.3.5 ; python_version >= "3.8" and python_full_version != "3.9.7" and python_version < "3.11"
 rsa==4.9 ; python_version >= "3.8" and python_version < "3.11" and python_full_version != "3.9.7"
 scikit-image==0.20.0 ; python_version >= "3.8" and python_full_version != "3.9.7" and python_version < "3.11"
-scipy==1.10.1 ; python_version > "3.9" and python_version < "3.11"
+scipy==1.13.1 ; python_version > "3.9" and python_version < "3.11"
 scipy==1.9.1 ; python_version >= "3.8" and python_version <= "3.9" and python_full_version != "3.9.7"
 setuptools==67.7.2 ; python_version >= "3.8" and python_full_version != "3.9.7" and python_version < "3.11"
 six==1.16.0 ; python_version >= "3.8" and python_full_version != "3.9.7" and python_version < "3.11"
