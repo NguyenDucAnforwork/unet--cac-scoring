@@ -275,7 +275,9 @@ def inverted_residual_bottleneck_block(
     """
 
     def layer(input_tensor: tf.Tensor) -> tf.Tensor:
-        expanded_filter = keras.backend.int_shape(input_tensor)[-1] * t_expansion
+        # Use tf.shape for dynamic shape or input_tensor.shape for static shape
+        input_channels = input_tensor.shape[-1]
+        expanded_filter = input_channels * t_expansion
 
         # Expansion layer
         x = pointwise_block(

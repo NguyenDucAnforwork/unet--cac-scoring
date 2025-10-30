@@ -24,8 +24,21 @@ def create_raw_segmentation_json(project_root_path: pathlib.Path):
         project_root_path: Path to the main working directory
     """
 
-    # Find xml all plist file inside data
-    raw_xml_file_list = project_root_path.rglob("*.xml")
+    # Find XML files in the correct dataset path
+    import os
+    data_path = os.getenv('DATA_PATH', str(project_root_path.parent))
+    data_root = pathlib.Path(data_path)
+    
+    # Look for calcium_xml directory
+    calcium_xml_paths = list(data_root.rglob("calcium_xml"))
+    if not calcium_xml_paths:
+        # Fallback to original method
+        raw_xml_file_list = project_root_path.rglob("*.xml")
+    else:
+        # Use the calcium_xml directory
+        calcium_xml_path = calcium_xml_paths[0]
+        raw_xml_file_list = calcium_xml_path.glob("*.xml")
+    
     xml_file_list = filter(
         lambda file: "-checkpoint" not in str(file), raw_xml_file_list
     )

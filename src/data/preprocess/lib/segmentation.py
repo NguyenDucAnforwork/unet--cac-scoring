@@ -1,5 +1,6 @@
 """Module for preprocessing segmentation file"""
 import json
+import os
 import pathlib
 import plistlib
 import sys
@@ -72,6 +73,10 @@ def clean_raw_segmentation_dict(project_root_path, raw_segmentation_dict: dict) 
     for patient_number, patient_image_dict in tqdm(
         raw_segmentation_dict.items(), desc="Cleaning Raw Segmentation JSON"
     ):
+        # Skip if patient_image_dict is None
+        if patient_image_dict is None:
+            continue
+            
         # Blacklist patient due to:
         # - roi pixel overlapping
         # - mislabelled roi
@@ -88,6 +93,10 @@ def clean_raw_segmentation_dict(project_root_path, raw_segmentation_dict: dict) 
         ):
             continue
 
+        # Check if Images key exists
+        if "Images" not in patient_image_dict:
+            continue
+            
         images_list = patient_image_dict["Images"]
 
         # Check if no image
@@ -131,7 +140,24 @@ def clean_raw_segmentation_dict(project_root_path, raw_segmentation_dict: dict) 
                 patient_idx = int(patient_number.lstrip("0"))
             else:
                 patient_idx = 0
-            patient_root_path = next(project_root_path.rglob(f"patient/{patient_idx}"))
+            
+            # First try to find with DATA_PATH, then fall back to rglob
+            data_path = os.getenv('DATA_PATH')
+            if data_path:
+                patient_root_path = pathlib.Path(data_path) / "Gated_release_final" / "patient" / str(patient_idx)
+                if not patient_root_path.exists():
+                    # Try with project_root_path as fallback
+                    try:
+                        patient_root_path = next(project_root_path.rglob(f"**/patient/{patient_idx}"))
+                    except StopIteration:
+                        print(f"Warning: Could not find patient folder for patient {patient_idx}")
+                        continue
+            else:
+                try:
+                    patient_root_path = next(project_root_path.rglob(f"**/patient/{patient_idx}"))
+                except StopIteration:
+                    print(f"Warning: Could not find patient folder for patient {patient_idx}")
+                    continue
 
             # Get the amount dicom file in patient folder
             patient_dcm_len = len(list(patient_root_path.rglob("*.dcm")))
@@ -184,7 +210,23 @@ def split_clean_segmentation_to_binary(clean_segmentation_dict: dict) -> dict:
         else:
             patient_idx = patient_number.lstrip("0")
 
-        patient_root_path = next(project_root_path.rglob(f"patient/{patient_idx}"))
+        # First try to find with DATA_PATH, then fall back to rglob
+        data_path = os.getenv('DATA_PATH')
+        if data_path:
+            patient_root_path = pathlib.Path(data_path) / "Gated_release_final" / "patient" / str(patient_idx)
+            if not patient_root_path.exists():
+                # Try with project_root_path as fallback
+                try:
+                    patient_root_path = next(project_root_path.rglob(f"**/patient/{patient_idx}"))
+                except StopIteration:
+                    print(f"Warning: Could not find patient folder for patient {patient_idx}")
+                    continue
+        else:
+            try:
+                patient_root_path = next(project_root_path.rglob(f"**/patient/{patient_idx}"))
+            except StopIteration:
+                print(f"Warning: Could not find patient folder for patient {patient_idx}")
+                continue
 
         for image in image_list:
             image_index = image["idx"]

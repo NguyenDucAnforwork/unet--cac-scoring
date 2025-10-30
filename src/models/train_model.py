@@ -10,8 +10,23 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 import inquirer
 import numpy as np
 import tensorflow as tf
-from keras.utils.layer_utils import count_params
 from tensorflow import keras
+
+# Try modern import first, fall back to older versions
+try:
+    from tensorflow.keras.utils import count_params
+except ImportError:
+    try:
+        from keras.utils import count_params
+    except ImportError:
+        # Fallback for very old versions
+        def count_params(weights):
+            if hasattr(weights, 'count_params'):
+                return weights.count_params()
+            elif isinstance(weights, list):
+                return sum(tf.size(w) for w in weights)
+            else:
+                return 0
 
 sys.path.append(pathlib.Path.cwd().as_posix())
 from src.models.lib.builder import build_unet_pp
@@ -19,7 +34,7 @@ from src.models.lib.config import UNetPPConfig
 from src.models.lib.data_loader import create_dataset
 from src.models.lib.loss import (categorical_focal_loss, dice_coef,
                                  dice_coef_nosq, dice_focal, dice_loss,
-                                 dice_loss_nosq, dyn_weighted_bincrossentropy,
+                                 dice_loss_nosq,
                                  log_cosh_dice_focal, log_cosh_dice_loss,
                                  log_cosh_dice_loss_nosq)
 from src.models.lib.utils import loss_dict_gen, parse_list_string
@@ -71,9 +86,6 @@ def train_model(
         devices_name = [d.name.split("e:")[1] for d in devices]
         strategy = tf.distribute.MirroredStrategy(devices_name)
         with strategy.scope():
-            metrics = [
-                dice_coef,
-            ]
             model, model_layer_name = build_unet_pp(model_config, custom=custom)
 
             loss_dict = loss_dict_gen(
@@ -81,16 +93,16 @@ def train_model(
                 model_layer_name,
                 loss_function_list,
             )
+            
+            # Create metrics dict to match model outputs
+            metrics_dict = {layer_name: [dice_coef] for layer_name in model_layer_name}
 
             model.compile(
-                optimizer=tf.keras.optimizers.legacy.Adam(learning_rate=learning_rate),
+                optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
                 loss=loss_dict,
-                metrics=metrics,
+                metrics=metrics_dict,
             )
     else:
-        metrics = [
-            dice_coef,
-        ]
         model, model_layer_name = build_unet_pp(model_config, custom=custom)
 
         loss_dict = loss_dict_gen(
@@ -98,20 +110,23 @@ def train_model(
             model_layer_name,
             loss_function_list,
         )
+        
+        # Create metrics dict to match model outputs  
+        metrics_dict = {layer_name: [dice_coef] for layer_name in model_layer_name}
 
         model.compile(
-            optimizer=tf.keras.optimizers.legacy.Adam(learning_rate=learning_rate),
+            optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
             loss=loss_dict,
-            metrics=metrics,
+            metrics=metrics_dict,
         )
 
     # Create model folder and save metadata
     model_folder = project_root_path / "models" / metadata.get("model_name")
     model_folder.mkdir(parents=True, exist_ok=True)
 
-    metadata["trainable_weights"] = count_params(model.trainable_weights)
-    metadata["non_trainable_weights"] = count_params(model.non_trainable_weights)
-    metadata["weights"] = count_params(model.weights)
+    metadata["trainable_weights"] = int(count_params(model.trainable_weights))
+    metadata["non_trainable_weights"] = int(count_params(model.non_trainable_weights))
+    metadata["weights"] = int(count_params(model.weights))
 
     (model_folder / "metadata.txt").write_text(json.dumps(metadata, indent=4))
 
@@ -249,7 +264,6 @@ def start_prompt():
                 "Log Cosh Dice NoSq",
                 "Dice Focal",
                 "Log Cosh Dice Focal",
-                "Dynamic BCE",
             ],
             default="Focal",
         ),
@@ -328,9 +342,17 @@ def prompt_parser(answer) -> dict:
         parsed_answer (dict): A dictionary containing the modified and parsed answers.
 
     """
+    # Create filesystem-safe timestamp (no colons)
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
+    
+    # Validate model name
+    model_name = answer.get('model_name', '').strip()
+    if not model_name:
+        model_name = "mobile-unet-cac"
+    
     answer[
         "model_name"
-    ] = f"{answer['model_name']}-{datetime.now().isoformat('_','minutes')}"
+    ] = f"{model_name}-{timestamp}"
     answer["depth"] = int(answer["depth"])
     answer["input_dim"] = parse_list_string(answer["input_dim"])
     answer["filter_list"] = parse_list_string(answer["filter_list"])
@@ -403,7 +425,6 @@ def main():
                 alpha=parsed_answer.get("alpha"), gamma=parsed_answer.get("gamma")
             )
         ],
-        "Dynamic BCE": [dyn_weighted_bincrossentropy],
     }
 
     loss_func = loss_func_dict[parsed_answer["loss_func"]]

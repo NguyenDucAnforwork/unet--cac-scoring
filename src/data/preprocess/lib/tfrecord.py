@@ -104,9 +104,9 @@ def parsed_example_fn(example):
         "segment_val": tf.io.VarLenFeature(tf.float32),
     }
     parsed_example = tf.io.parse_example(example, feature_description)
-    parsed_example["img"] = tf.cast(
-        tf.io.parse_tensor(parsed_example["img"], tf.float64), tf.float32
-    )
+    # Parse image tensor as int16 (HU values stored in h5 files are int16)
+    parsed_img = tf.io.parse_tensor(parsed_example["img"], tf.int16)
+    parsed_example["img"] = tf.cast(parsed_img, tf.float32)
 
     dense_bin_seg = tf.sparse.to_dense(parsed_example["bin_seg"])
     parsed_example["bin_seg"] = tf.reshape(dense_bin_seg, [len(dense_bin_seg) // 2, 2])
